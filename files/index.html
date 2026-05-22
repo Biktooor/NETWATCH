@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NETWATCH // wifi monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+</head>
+<body>
+
+<div class="scanlines"></div>
+<div class="vignette"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo-block">▮▮</span>
+    <span class="brand-name">NETWATCH</span>
+    <span class="brand-sub">// wifi.monitor.v1</span>
+  </div>
+  <div class="status-cluster">
+    <div class="status-item">
+      <span class="status-dot" id="status-dot"></span>
+      <span id="status-text">— offline</span>
+    </div>
+    <div class="status-item dim" id="platform-info">—</div>
+    <div class="status-item dim" id="clock">00:00:00</div>
+  </div>
+</header>
+
+<main>
+
+  <!-- Kontrollpanel -->
+  <section class="panel control-panel">
+    <div class="panel-header">
+      <span class="panel-title">[ CONTROL ]</span>
+      <span class="panel-meta" id="last-run-info">no data yet</span>
+    </div>
+    <div class="control-row">
+      <button id="btn-test" class="btn btn-primary">
+        <span class="btn-icon">▶</span> RUN TEST NOW
+      </button>
+      <button id="btn-toggle" class="btn">
+        <span class="btn-icon">◉</span> <span id="toggle-label">START AUTO</span>
+      </button>
+      <div class="interval-control">
+        <label>interval</label>
+        <select id="interval-select" class="select">
+          <option value="60">1 min</option>
+          <option value="300">5 min</option>
+          <option value="900" selected>15 min</option>
+          <option value="1800">30 min</option>
+          <option value="3600">1 h</option>
+        </select>
+      </div>
+      <button id="btn-clear" class="btn btn-danger">
+        <span class="btn-icon">⌫</span> WIPE DATA
+      </button>
+    </div>
+    <div class="test-progress" id="test-progress">
+      <div class="test-progress-bar"></div>
+      <span class="test-progress-label">testing in progress...</span>
+    </div>
+  </section>
+
+  <!-- Översiktskort -->
+  <section class="stat-grid">
+    <div class="stat-card stat-primary">
+      <div class="stat-label">LATEST DOWN</div>
+      <div class="stat-value" id="stat-latest-down">—<span class="unit">Mbps</span></div>
+      <div class="stat-foot" id="stat-latest-time">no measurement</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">LATEST UP</div>
+      <div class="stat-value" id="stat-latest-up">—<span class="unit">Mbps</span></div>
+      <div class="stat-foot" id="stat-latest-ping">ping —</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">AVG DOWN</div>
+      <div class="stat-value" id="stat-avg-down">—<span class="unit">Mbps</span></div>
+      <div class="stat-foot">across all measurements</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">WORST DOWN</div>
+      <div class="stat-value alert" id="stat-min-down">—<span class="unit">Mbps</span></div>
+      <div class="stat-foot">lowest recorded</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">MEASUREMENTS</div>
+      <div class="stat-value" id="stat-total">0</div>
+      <div class="stat-foot" id="stat-errors">— errors</div>
+    </div>
+  </section>
+
+  <!-- Graf -->
+  <section class="panel">
+    <div class="panel-header">
+      <span class="panel-title">[ TIMESERIES ]</span>
+      <div class="time-filter">
+        <button class="time-btn active" data-hours="24">24H</button>
+        <button class="time-btn" data-hours="168">7D</button>
+        <button class="time-btn" data-hours="720">30D</button>
+        <button class="time-btn" data-hours="0">ALL</button>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="chart-speed"></canvas>
+    </div>
+  </section>
+
+  <div class="dual-grid">
+    <!-- Heatmap -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-title">[ HEATMAP // day × hour ]</span>
+        <span class="panel-meta">avg download Mbps</span>
+      </div>
+      <div id="heatmap" class="heatmap"></div>
+      <div class="heatmap-legend">
+        <span>slow</span>
+        <div class="heatmap-scale"></div>
+        <span>fast</span>
+      </div>
+    </section>
+
+    <!-- Sämsta -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-title">[ WORST OFFENDERS ]</span>
+        <span class="panel-meta">bottom 10</span>
+      </div>
+      <table class="data-table" id="worst-table">
+        <thead>
+          <tr><th>TIME</th><th>↓ Mbps</th><th>↑ Mbps</th><th>PING</th><th>SIG</th></tr>
+        </thead>
+        <tbody><tr><td colspan="5" class="empty">— no data —</td></tr></tbody>
+      </table>
+    </section>
+  </div>
+
+  <!-- Senaste mätningar -->
+  <section class="panel">
+    <div class="panel-header">
+      <span class="panel-title">[ LOG ]</span>
+      <span class="panel-meta">latest 20 entries</span>
+    </div>
+    <table class="data-table" id="log-table">
+      <thead>
+        <tr><th>TIME</th><th>SSID</th><th>↓</th><th>↑</th><th>PING</th><th>SIGNAL</th><th>SERVER</th></tr>
+      </thead>
+      <tbody><tr><td colspan="7" class="empty">— no data —</td></tr></tbody>
+    </table>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <span>NETWATCH // local-only telemetry</span>
+  <span class="dim">data lives in wifi_data.db</span>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
